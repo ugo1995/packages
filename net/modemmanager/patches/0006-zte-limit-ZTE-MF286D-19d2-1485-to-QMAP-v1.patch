@@ -1,0 +1,41 @@
+From 118890ca2598dbd2745a23542a8a4221ae51399d Mon Sep 17 00:00:00 2001
+From: Ugo Cappoli <cappoli.ugo@gmail.com>
+Date: Mon, 7 Dec 2026 18:06:22 +0100
+Subject: [PATCH] zte: limit ZTE MF286D (19d2:1485) to QMAP v1
+
+The ZTE MF286D internal modem (Qualcomm MDM9250/MDM9650, MPSS.AT.2.5.1,
+IPA v3.0, USB 19d2:1485 bcdDevice 5287) accepts QMI WDA Set Data Format
+requests for QMAPv4 (modifying UL IPA_ENDP_INIT_HDR_1 to 0x10280048)
+but leaves hardware checksum offload disabled on both USB IPA pipes
+(IPA_ENDP_INIT_CFG_1 = 0x0, IPA_ENDP_INIT_CFG_26 = 0x0), causing all
+QMAPv4 traffic to be silently dropped (0 bytes RX).
+
+Negotiating QMAP v1 over rmnet (qmap-pass-through, without CKSUMV4
+flags) programs IPA_ENDP_INIT_HDR_1 = 0x10280044 with 16 KB downlink
+aggregation and passes traffic reliably with 0% packet loss.
+
+Match ATTRS{bcdDevice}=="5287" in addition to VID:PID 19d2:1485 so that
+other devices sharing 19d2:1485 (such as the ZTE MF289F, SDX24,
+bcdDevice 5811, where QMAPv4 works properly) are completely unaffected.
+
+Signed-off-by: Ugo Cappoli <cappoli.ugo@gmail.com>
+---
+ src/plugins/zte/77-mm-zte-port-types.rules | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/plugins/zte/77-mm-zte-port-types.rules b/src/plugins/zte/77-mm-zte-port-types.rules
+index 46a83ac..d924ff7 100644
+--- a/src/plugins/zte/77-mm-zte-port-types.rules
++++ b/src/plugins/zte/77-mm-zte-port-types.rules
+@@ -201,4 +201,11 @@ ATTRS{idVendor}=="19d2", ATTRS{idProduct}=="1402", SUBSYSTEM=="usb", KERNEL=="cd
+ ATTRS{idVendor}=="19d2", ATTRS{idProduct}=="1402", SUBSYSTEM=="usbmisc", KERNEL=="cdc-wdm*", ENV{ID_MM_PORT_IGNORE}="1"
+ ATTRS{idVendor}=="19d2", ATTRS{idProduct}=="1402", SUBSYSTEM=="net", ENV{ID_MM_PORT_IGNORE}="1"
+ 
++# ZTE MF286D (MDM9250/MDM9650, bcdDevice 0x5287) accepts WDA QMAPv4 but leaves
++# IPA checksum offload disabled on USB endpoints, silently dropping QMAPv4
++# traffic. Limit QMAP negotiation to v1. Match bcdDevice so other devices
++# sharing 19d2:1485 (such as ZTE MF289F, bcdDevice 0x5811) continue using
++# QMAPv4 normally.
++ATTRS{idVendor}=="19d2", ATTRS{idProduct}=="1485", ATTRS{bcdDevice}=="5287", ENV{ID_MM_QMAP_MAX_VERSION}="1"
++
+ LABEL="mm_zte_port_types_end"
